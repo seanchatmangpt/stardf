@@ -24,9 +24,14 @@ name = "purrdf_process"
 # resolution failed for the ENTIRE workspace (~62 min; root mtime 21:48).
 # Registry check: cgap-arrow does not exist on crates.io (404, witnessed
 # 2026-10-31); avec@67c0ec1 (the lock's pinned rev) carries no cgap-arrow
-# package. src/log/columnar.rs still consumes cgap_arrow:: — that migration
-# is Lane 09's remaining work; until it lands, stardf-process does not
-# compile (loud, attributable), but the workspace resolves.
+# package. The columnar.rs migration to avec-arrow landed under FNOX-SJ-ARRW-4.
+# FNOX-SJ-ARRW-4: columnar.rs migrated to avec-arrow (API-identical Batch,
+# BatchBuilder, ColumnBuilder, PrimitiveBuilder, VarlenBuilder). Direct dependency
+# (root Cargo.toml is outside the order's pathScope). OPERATOR GATE: dependency form
+# (git rev vs path). Path form below targets the cargo checkout of the avec rev the
+# workspace lock pins (67c0ec1); swap for `git = "<avec url>", rev = "67c0ec1"` once
+# the operator confirms the canonical avec location.
+avec-arrow = { path = "/Users/sac/.cargo/git/checkouts/avec-e65d6b6a749ee8f4/67c0ec1/crates/avec-arrow" }
 stardf-branchless.workspace = true
 stardf-hash.workspace = true
 stardf-lex.workspace = true

@@ -78,6 +78,64 @@ const OCEL_JSON: &str = r#"{
   "o2o": [{"sourceId": "o1", "targetId": "o2"}]
 }"#;
 
+/// FNOX-SJ-ARRW-4 court: the columnar projection (avec-arrow) of the real
+/// OCEL fixture equals a golden derived by hand from the fixture text
+/// (row order, varlen offsets), never captured from the implementation.
+fn render_utf8(batch: &avec_arrow::Batch, key: &str, column: &'static str) -> String {
+    match batch.get(column) {
+        Some(avec_arrow::Column::Utf8(v)) => {
+            let rows: Vec<String> = (0..v.len())
+                .map(|i| format!("\"{}\"", String::from_utf8_lossy(v.row(i))))
+                .collect();
+            let offsets: Vec<String> = v.offsets().iter().map(u32::to_string).collect();
+            format!(
+                "  \"{key}\": {{\"rows\":[{}],\"offsets\":[{}]}}",
+                rows.join(","),
+                offsets.join(",")
+            )
+        }
+        other => panic!("expected utf8 column {key}, got {other:?}"),
+    }
+}
+
+#[test]
+fn columnar_projection_matches_golden_fixture() {
+    let log = from_json_str(OCEL_JSON).unwrap();
+    let t = purrdf_process::log::to_batches(&log).unwrap();
+    let mut parts = vec![
+        render_utf8(&t.events, "events.id", "id"),
+        render_utf8(&t.events, "events.type", "type"),
+        render_utf8(&t.events, "events.time", "time"),
+        render_utf8(&t.event_attrs, "event_attrs.name", "name"),
+        render_utf8(&t.event_attrs, "event_attrs.value_number", "value_number"),
+    ];
+    match t.event_attrs.get("kind") {
+        Some(avec_arrow::Column::UInt8(k)) => {
+            let vals: Vec<String> = k.values().iter().map(u8::to_string).collect();
+            parts.push(format!(
+                "  \"event_attrs.kind\": {{\"values\":[{}]}}",
+                vals.join(",")
+            ));
+        }
+        other => panic!("expected u8 kind column, got {other:?}"),
+    }
+    parts.push(render_utf8(&t.event_object_refs, "event_object_refs.object_id", "object_id"));
+    parts.push(render_utf8(&t.event_object_refs, "event_object_refs.qualifier", "qualifier"));
+    parts.push(render_utf8(&t.objects, "objects.id", "id"));
+    parts.push(render_utf8(&t.objects, "objects.type", "type"));
+    parts.push(render_utf8(&t.object_changes, "object_changes.name", "name"));
+    parts.push(render_utf8(&t.object_changes, "object_changes.value_text", "value_text"));
+    parts.push(render_utf8(&t.o2o, "o2o.source_id", "source_id"));
+    parts.push(render_utf8(&t.o2o, "o2o.target_id", "target_id"));
+    parts.push(render_utf8(&t.types, "types.attr_name", "attr_name"));
+    parts.push(render_utf8(&t.types, "types.attr_type", "attr_type"));
+    let rendered = format!("{{\n{}\n}}", parts.join(",\n"));
+    let golden = include_str!("fixtures/columnar_golden.json");
+    assert_eq!(rendered.trim(), golden.trim());
+    assert_eq!(t.events.row_count(), 2);
+    assert_eq!(t.object_changes.row_count(), 2);
+}
+
 /// Lexical instants used across the fixtures (valid xsd:dateTime).
 const T0: &str = "2026-01-01T00:00:00Z";
 const T1: &str = "2026-01-02T00:00:00Z";

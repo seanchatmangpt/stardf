@@ -6,6 +6,7 @@ members = [
     # verified by `cargo check --workspace` exit 0). One workspace, one lock.
         # Lane 9 (2026-10-31): vendored PurRDF columnar codec (u32 term-id seam).
     "crates/columnar",
+    "crates/process",
     # RDF-5 lane (2026-11-01): page-generation invalidation incremental
     # maintenance (delete = invalidate page + seal delta pages).
     "crates/incremental",

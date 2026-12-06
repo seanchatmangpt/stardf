@@ -1,0 +1,18 @@
+{
+  "events.id": {"rows":["e1","e2"],"offsets":[0,2,4]},
+  "events.type": {"rows":["create order","ship order"],"offsets":[0,12,22]},
+  "events.time": {"rows":["2026-01-01T00:00:00Z","2026-01-02T00:00:00Z"],"offsets":[0,20,40]},
+  "event_attrs.name": {"rows":["amount"],"offsets":[0,6]},
+  "event_attrs.value_number": {"rows":["42"],"offsets":[0,2]},
+  "event_attrs.kind": {"values":[2]},
+  "event_object_refs.object_id": {"rows":["o1","o1"],"offsets":[0,2,4]},
+  "event_object_refs.qualifier": {"rows":["involved","ships"],"offsets":[0,8,13]},
+  "objects.id": {"rows":["o1","o2"],"offsets":[0,2,4]},
+  "objects.type": {"rows":["order","payment"],"offsets":[0,5,12]},
+  "object_changes.name": {"rows":["total","total"],"offsets":[0,5,10]},
+  "object_changes.value_text": {"rows":["42","45"],"offsets":[0,2,4]},
+  "o2o.source_id": {"rows":["o1"],"offsets":[0,2]},
+  "o2o.target_id": {"rows":["o2"],"offsets":[0,2]},
+  "types.attr_name": {"rows":["total"],"offsets":[0,5]},
+  "types.attr_type": {"rows":["string"],"offsets":[0,6]}
+}
