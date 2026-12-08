@@ -1,160 +1,173 @@
-# stardf-arrow — ArrowArrayStream Reconstitution
+# stardf
 
-Ticket: [GL-STARDF-001](tickets/GL-STARDF-001.md) · Plan docs:
-[`../docs/jira/v26.10.31/`](../docs/jira/v26.10.31/) · Authority:
-`authority/stardf/stardf_contract.ttl`
+`stardf` is a Rust workspace described in its root manifest as a "PurRDF-native RDF/SPARQL
+stack vendored over the stardf workspace, consuming the cgap columnar substrate"
+(`Cargo.toml`, `[workspace.package] description`). It is a one-package port of the PurRDF
+RDF 1.2 / SPARQL stack at upstream rev `0da05783` (`AGENTS.md`, "upstream vendored from";
+`crates/PROVENANCE-entries.md`), straight-copied into a single workspace so that every
+crate is an ordinary workspace member (`CLAUDE.md`, D15 "one-package rule"). The root
+package `stardf` is `publish = false` and carries the workspace; the member crates do the
+work (`Cargo.toml`, `[package]`). Everything is governed: exports by a frozen C ABI
+surface, decisions by an operator register, and gate results by receipt files under
+`evidence/` (`CLAUDE.md`, "Canonical authority").
 
-## What This Is
+Provenance note: the tree moved out of `seanchatmangpt/ggen-legacy` on 2026-10-31
+(baseline commit `fe935f7`; `AGENTS.md`, "Authority and exact subject") and the former
+`arrow/` sub-root was flattened into the repository root and `crates/arrow/` at commit
+`e58a32b` (2026-11-16; `git show --stat e58a32b` shows the `{arrow/tests => tests}` and
+`{arrow/vectors => vectors}` renames). Older docs and receipts that cite `arrow/...` or
+`../docs/...` paths describe the pre-move layout.
 
-`stardf-arrow` is the Arrow seam of the stardf reconstitution (ticket
-GL-STARDF-001): it reconstitutes the `fn_avec_export_stream` family as a real
-`ArrowArrayStream` producer, targeting consumption by
-[cgap](https://github.com/seanchatmangpt/cgap) (`cgap-ffi`). `ArrowArrayStream`
-does not exist in cgap, purrdf.h, or anywhere upstream — this is a new
-contract, not reconstitution of a found symbol (`01-master-plan.md`, W3).
-Genre: strangler-fig — route to purrdf by default, shift per family as each is
-admitted.
+## Workspace shape
 
-## One-Package State (v26.11.1)
+- 54 workspace members under `crates/` (`git show HEAD:Cargo.toml | grep -c '^ *"crates/'`;
+  a sed-windowed variant of the same grep over-counts by one commented-out `# "crates/hooks"`
+  line); 63 crate directories on disk, the extras being non-member directories (the
+  workspace declares no `exclude` list) (`git ls-tree -d --name-only HEAD crates/ | wc -l`).
+- Workspace settings: version `26.11.1`, edition 2024, `rust-version = "1.98"`, license
+  `MIT OR Apache-2.0 OR MulanPSL-2.0` (`Cargo.toml`, `[workspace.package]`).
+- Upstream lineage per crate: `crates/PROVENANCE-entries.md` and the per-crate
+  `VENDOR-PROVENANCE.md` / `PROVENANCE.md` files (git-archive sha256 receipts).
+- Scope rule: the copied majority carries no parity courts and is compile-green at best;
+  parity claims are scoped to the first-class targets below (`CLAUDE.md`, D16/D17).
 
-The one-package port landed as commit c3 = `6cbb5b7` ("feat(stardf):
-one-package port — purrdf -> stardf, 53 crates straight-copied") on
-`fix/v26.9.29-ci-gates`, HEAD c4r `724d5425`. Per-crate git-archive sha256
-receipts + rename-only attestations:
-[`crates/PROVENANCE-entries.md`](crates/PROVENANCE-entries.md). Final tree:
-59 crate dirs on disk (58 `stardf-*` + vendored `jsonschema`; the
-`crates/PROVENANCE-entries.md` register rides beside them), 48 workspace
-packages (47 members + the root `stardf-arrow` package; `cargo metadata`
-exit 0 at 21:46, manufacturing-receipt pass 4). The copied ~80% carries NO
-courts (D17, `docs/OPERATOR-DECISIONS.md`): compile-green at best — parity
-claims are scoped to the four first-class targets below
-(`../docs/jira/v26.10.31/14-definition-of-done.md`, D16 Phase 3).
+First-class targets and where they live at HEAD:
 
-- `stardf-arrow` (root) — Quad64 batch arena + C Data Interface export
-  (`stardf-arrow-core`), 13-export frozen C ABI (`stardf-arrow-capi`,
-  `docs/ABI-FREEZE.md`), byte-deterministic five-table columnar codec
-  (`stardf-columnar`, `docs/COLUMNAR-ARD.md`).
-- `stardf-scan-duckdb` — native in-process `stardf_scan()` DuckDB VTab over
-  the five-table columnar profile (`docs/SCAN-COMPLETION.md`).
-- `stardf-sql` — SQL-in-RDF compiler, 4 golden courts + 1 doctest
-  (`tests/sql_golden.rs`).
-- `stardf-n3` — N3 parse/proof/reason surface with forgery courts + the N3
-  conformance corpus (`corpora/n3/`, 31 files).
+| Target | Location | What it is (from the crate's own `lib.rs` doc) |
+|---|---|---|
+| arrow | `crates/columnar/src/arrow/stream.rs`, `crates/rdf-capi/src/arrow/` | `ArrowArrayStream` producer behind the frozen C ABI; header at `crates/rdf-capi/include/stardf_arrow.h` |
+| columnar | `crates/columnar/` | byte-deterministic Parquet bridge over a fixed five-table schema |
+| duckdb | `crates/scan-duckdb/` | in-process `stardf_scan(root, table)` DuckDB table function over the five-table profile |
+| sql | `crates/sql/` | SQL-in-RDF AST, validation and deterministic compiler |
+| n3 | `crates/n3/` | Notation3 parsing, reasoning and proofs over RDF 1.2 |
 
-## Standing
+`crates/arrow/` at HEAD is the small CanonArrow egress header crate (`crates/arrow/src/lib.rs`:
+a 128-byte wire header, explicitly not an Arrow IPC container). The C header and the
+stream-producer C-ABI source that the previous README placed under `stardf-arrow-core` /
+`stardf-arrow-capi` now sit under `crates/rdf-capi/` (`scripts/verify.py`: `DEFAULT_HEADER`
+-> `crates/rdf-capi/include/stardf_arrow.h`, `DEFAULT_CAPI_SRC` -> `crates/rdf-capi/src/arrow`);
+the Rust `ArrowArrayStream` producer itself is at `crates/columnar/src/arrow/stream.rs`.
 
-Final truth pass (doc lane 15, 2026-10-31 ~22:05 local, post-finish-campaign),
-supersedes the lane-8/lane-11 tables (preserved in
-[`docs/RECEIPTS.md`](docs/RECEIPTS.md)). Every gate row below was re-run by
-this lane THIS session on the final tree — exits and counts quoted from this
-lane's runs, logs `/tmp/lane15_doc_{antivac,golden,sql,scan,n3,oracle,r1,verify}.log`
-(gate artifacts, log-standing until the coordinator re-bind lands them in
-`evidence/`). The cgap gate is NOT re-run (cross-checkout, not cheap) — it
-cites landed receipts. Standing vocabulary per `evidence/README.md` law 5.
+## Getting started
 
-| Subject | Standing | Receipt (command → exit, 2026-10-31, doc lane 15 runs unless noted) | Court that closes it |
-|---|---|---|---|
-| arrow (first-class) | ALIVE (local) | `cargo test -p stardf-arrow --test anti_vacuity` → exit 0, **3 passed / 0 failed** (0.95s); core 33/33 + capi all targets (unit 22, cross_allocator 2, c_smoke 1, alloc_identity 2, stream_courts 6) per LANE-11/G04 receipts; `python3 scripts/verify.py` → exit 0 (13==13==13 three-way parity) and `--mutate drop-export` → exit 1 (flip witnessed) — both this lane | anti_vacuity fixture courts + falsifier ledger (G04) + verify.py replay pair (G04/lane-16, byte-identical, sha `cb57ce4e…`) |
-| duckdb (first-class) | ALIVE (local) | `cargo test -p stardf-scan-duckdb --locked` → exit 0, **12 passed / 0 failed** (6 lib + 6 courts C1–C6; C3 a loud [SKIP] by landed design, C6 mutant flip witnessed in-run) — this lane, re-witnessing `evidence/g10-scan-courts-rewitness-2026-10-31.json` (exit 0 x2); `just columnar-oracle` → exit 0, **stardf_scan() parity 1030,400,108,108,9** == read_parquet == generator projection — this lane, re-witnessing g10 | scan_courts C1–C6 + columnar-oracle tier-3 in-process registration |
-| sql (first-class) | ALIVE (local, run-witnessed) | `cargo test -p stardf-sql` → exit 0, **4 passed / 0 failed (sql_golden) + 1 doctest** — this lane's run is the FIRST LANDED RUN WITNESS on any post-copy tree (prior standing: H01 coordinator-reported PASS, receipt artifact owed per `docs/V26-11-1-GAPS.md` row 16) | sql_golden 4 courts (identifier compilation, envelope pushdown, injection refusal, turtle SELECT) + compiler doctest |
-| n3 (first-class) | ALIVE (local, run-witnessed) | `cargo test -p stardf-n3 --locked` → exit 0, **89 passed / 0 failed** across 5 targets (unit 28, forgery 13, parse 28, proofs 4, reason 16; doc-tests 0) — this lane, re-witnessing the H02 run (`/tmp/h02_n3_full.log` @21:44, log-standing) | forgery courts (hardened-default + flip-legacy controls) + purrdf rev 0da05783 per-file byte parity (`crates/stardf-n3/VENDOR-PROVENANCE.md`) |
-| cgap integration edge | ALIVE (local) | NOT re-run (cross-checkout). Witnesses: `evidence/g04-falsifier-finalization-2026-10-31.json` — `RUSTUP_TOOLCHAIN=nightly-2026-08-12 cargo test -p cgap-ffi --test stardf_consumer_court` (cwd `/Users/sac/cgap`) → exit 0, **3/3 courts**, v26.11.1 core+capi compiled FROM THIS TREE; ladder receipt `publish_stardf-receipt-20261101T045124Z.json` (21:51) cgap-ffi-court row **PASS, default posture** (exit 0) | ONE real cgap integration test passing (W3 gate) |
-| one-package workspace | check-green | c3 = `6cbb5b7` (53 crates straight-copied); G9 `cargo check --workspace` exit 0 in every ladder receipt 20:26→21:51 (newest `…T045124Z.json`); `cargo metadata --no-deps` exit 0 — 48 pkgs: 25 publish-unrestricted / 23 explicit-false ON THE CURRENT TREE (this lane's re-read; as-of H05 21:46 it was 21/27 — the four former G3 crates `stardf-core`, `stardf-rdf`, `stardf-sparql-algebra`, `stardf-sparql-results` flipped publish=true after the newest ladder receipt, a concurrent gate-closure lane's landing; fresh ladder run owed) | G9 in `scripts/publish_stardf.py` + publish ladder G1–G9 |
-| publish closure | BLOCKED (operator scope) | ladder receipt `…T045124Z.json` (21:51): G1–G7 + R1 + cgap-ffi-court + G9 PASS, **G8 FAIL** (nonclosure hard deps: rdf→{ed25519,gts,sparql-eval}, sql→shapes, rs→12+ members; registry-404 class); verdict BLOCKED, registry untouched | G8 → operator D17 closure re-ratification |
+Toolchain: floating `nightly` with `clippy`, `rustfmt`, and the `wasm32-unknown-unknown`
+and `aarch64-unknown-linux-gnu` targets (`rust-toolchain.toml`). No nightly features are
+used; MSRV is carried by `rust-version` in the manifests (`rust-toolchain.toml` comments).
 
-Nonclaims (all standing is LOCAL): no CI Actions run ever witnessed
-(`ci/stardf-arrow-reconstitution.yml` never executed; D2 unresolved); no live
-publish, no registry touch (operator double-gate `STARDF_PUBLISH_CONFIRM` +
-`--publish`); umbrella `stardf` crate ABSENT (footprint cell, operator);
-ABI-v2 PENDING-OPERATOR (D18); the publish-set count drifted post-receipt (21 →
-25 publish-unrestricted, four former G3 crates flipped by a concurrent
-gate-closure lane — the newest ladder receipt predates it); the sql + n3 +
-scan court runs this lane cites
-are log-standing until their evidence/ receipt files land; the `=2.0.4`
-cache-absent two-arm rehome-court PASS is coordinator-reported (testimony), no
-on-disk receipt; full `cargo package`: 4 real tarballs (hash 145,882 B /
-columnar 135,460 B / alloc-probe 34,641 B / arrow-core 40,132 B), the other 17
-closure cells carry list-level carriage witnesses only; DIVERGENCES
-KD-01..15: 8 OPEN / 7 PARTIAL (deferred, D17/full-parity campaign).
+Recipes defined in `justfile` at HEAD. Each maps to the workspace-wide cargo command of
+the same name; the justfile header comment gives the expansion.
 
-## Quickstart
+| Recipe | Purpose (from the `justfile`) |
+|---|---|
+| `just` | default target: list recipes |
+| `just build` | debug build of all workspace members |
+| `just check` | workspace check |
+| `just test` | workspace test suite |
+| `just clippy` | clippy with warnings denied |
+| `just fmt` | rustfmt across the workspace |
+| `just ci-all` | fmt + clippy + check + test (the default verify ladder) |
+| `just columnar-oracle` | external DuckDB oracle, `scripts/check-columnar-oracle.sh` (loud exit-3 skip when duckdb is absent) |
+| `just blake3-gate` | `scripts/verify_blake3_identity.sh` |
+| `just rehome-court` | `scripts/verify_duckdb_rehome.sh` |
+| `just header-freeze` | `scripts/verify_header_freeze.py` |
 
-```bash
-just build      # debug build of all workspace members
-just check      # cargo check across the workspace
-just test       # test suite across the workspace
-just clippy     # clippy, warnings denied
-just fmt        # rustfmt across the workspace
-just ci-all     # fmt + clippy + check + test (default verify ladder)
-```
+Known stale recipe: the `bench` recipe selects `-p stardf-arrow-bench`, but the bench crate
+at HEAD is named `stardf-bench` (`crates/bench/Cargo.toml`), so it will not resolve the
+package as written. This README does not claim any recipe has been run on the current tree.
 
-Toolchain: floating nightly (`rust-toolchain.toml`), same posture as purrdf;
-workspace floor rust-version 1.98 (D21 registered deviation). Targets cover
-the cross gates: `wasm32-unknown-unknown` (footprint) and
-`aarch64-unknown-linux-gnu` (simd/cross).
+## Gates, evidence and what is claimed
 
-## Avec Integration Plan
+Standing vocabulary is fixed by `CLAUDE.md` and `evidence/README.md` law 5: report a
+subsystem as `ALIVE`, `PARTIAL_ALIVE`, `UNKNOWN`, `BLOCKED`, `BUILD_BROKEN`, `UNSUPPORTED`
+or `REFUSED`, defaulting to `UNKNOWN`; a gate that cannot exit 1 is VACUOUS and a skip is
+loud. A subsystem is only ALIVE with real gate output in a receipt.
 
-Per `../docs/jira/v26.10.31/01-master-plan.md` (W3) — court gate MET:
+`evidence/` holds 38 files, 13 of them publish-ladder receipts stamped 2026-11-01/02
+(`git ls-tree -r --name-only HEAD evidence/ | wc -l`; `... | grep -c publish_stardf-receipt`).
+Receipt file names carry dates from 2026-10-31 to 2026-11-02 only; the one receipt without
+a date in its name, `evidence/v26.11.1-manufacturing-receipt.json`, carries `"date":
+"2026-10-31"` internally. So every receipt predates the 2026-11-16 flattening. The newest
+publish receipt at HEAD names subject `de7c9f5`
+(`evidence/publish_stardf-receipt-20261102T060446Z.json`), two commits before HEAD. None
+was re-run on the current layout when this README was written, so this README restates no
+pass counts; read `docs/RECEIPTS.md`, `docs/V26-11-1-VERDICT.md` and
+`docs/V26-11-1-GAPS.md` for the 2026-10-31 / 11-01 campaign standing and treat it as
+historical until a fresh ladder receipt lands.
 
-1. **Path-dep edge.** `cgap-ffi` (rlib) consumes `stardf-arrow-capi` by path
-   dependency — this workspace is never published; the workspace pins
-   `cgap-arrow` by git rev (`67c0ec1`, root `Cargo.toml:263`).
-2. **Consumer court.** `cgap-ffi` `stardf_consumer_court` — 3 courts:
-   export_stream lifecycle, allocation identity, dlopen + final API. Witnessed
-   exit 0 3/3 natively (G04) and default-posture in-ladder (045124Z). The
-   cgap-side toolchain pin (`/Users/sac/cgap/rust-toolchain.toml`, 21:42)
-   landed the default-posture repair; the exit-101 regression at 21:02–21:42
-   (post-version-flip rustc 1.98 floor) is superseded.
-3. **Gate.** ONE real cgap integration test passing — MET, witnessed (above).
+Operator decisions D15-D21 as summarised in `CLAUDE.md` (full text in
+`docs/OPERATOR-DECISIONS.md`):
 
-## Constraint Register
+| Decision | State | Substance |
+|---|---|---|
+| D15 one-package rule | DECIDED | every PurRDF crate is straight-copied into the single workspace; no carve |
+| D16 80/20 | DECIDED | bulk copy first; parity only for arrow, duckdb, sql, n3 |
+| D17 honest scope | DECIDED | the copied majority has no courts; compile-green at best |
+| D18 ABI v2 | PENDING-OPERATOR | the revised 13-export surface is not adopted; the built surface is v1 |
+| D19 frozen-duckdb pins | DECIDED | exact pins, registry-only |
+| D20 publish closure | DECIDED, closure BLOCKED | `scripts/publish_stardf.py` ladder G1-G9 + R1, dry-run by default; live publish behind an operator double gate |
+| D21 edition / MSRV | DECIDED | edition 2024, `rust-version` 1.98 |
 
-All constraints OPEN until their closing court's receipt lands.
+CI: `ci/stardf-arrow-reconstitution.yml` triggers on `pull_request` and `push` to `main`
+(lines 80-86), but its steps are named for the old layout ("Checkout exact ggen-legacy
+subject", line 98; "Assert stardf/arrow subtree present", line 110). The previous README
+recorded that no CI run was ever witnessed; nothing at HEAD shows one since.
 
-### R1 — License Skew — CLOSED
+## Constraint register
 
-purrdf is MIT/Apache-2.0/MulanPSL conjunct; cgap is P28-SIL sovereign. CLOSED:
-register `authority/stardf/license-compat.json` at 31 dependency_licenses /
-40 compatibility_receipts / 0 drafts pending operator; gate
-`python3 scripts/verify_stardf_licenses.py` → exit 0 this lane (and x8
-witnesses through the campaign). Conjunct notices travel in-package (66/66
-canonical license texts, G08 census; NOTICE 22/22).
+Carried from the previous README and re-anchored to HEAD paths; statuses are as recorded
+there, not re-derived here except where a command is quoted.
 
-### R2 — Cross-Allocator Release
+- R1 license skew (PurRDF is MIT/Apache-2.0/MulanPSL conjunctive; cgap is P28-SIL) —
+  recorded CLOSED. The register is in-tree at `authority/stardf/license-compat.json` and
+  `authority/stardf/license-inventory.toml`; gate script `scripts/verify_stardf_licenses.py`.
+  `CLAUDE.md` authority item 3 states the register is "now fully re-homed in-tree".
+- R2 cross-allocator release — needs the cross-allocator court plus a mutant positive
+  control that flips. Last witness per the previous README: `cross_allocator_court` 2/2
+  (LANE-11) plus the G04 allocation-identity leg 3/3; `evidence/g04-falsifier-finalization-2026-10-31.json`
+  carries the G04 falsifier ledger, not the cross-allocator court output itself.
+- R3 borrowed-pointer lifetimes — UNKNOWN. No use-after-advance court exists on disk:
+  `git grep -il 'use-after-advance' HEAD` hits only `README.md`, `docs/PRD.md`,
+  `docs/jira/v26.10.31/04-falsifiers.md` and `evidence/g04-falsifier-finalization-2026-10-31.json`,
+  no `.rs` file (`git grep -il 'use-after-advance' HEAD -- '*.rs'` -> no match).
+- R4 64-byte alignment — the `repr(C, align(64))` declaration now lives at
+  `crates/columnar/src/arrow/layout.rs:33` (`git grep -n 'align(64)' HEAD --
+  crates/columnar/src/arrow/layout.rs`); the `stardf-arrow-core` path cited before is gone.
 
-Memory allocated under stardf's arena and released through cgap's allocator
-(or the reverse) is UB. Closed only by `cross_allocator_court` plus the
-`mutant-cross-alloc` positive control — a court that cannot flip is FAIL.
-Current witness: `cross_allocator_court` 2/2 (LANE-11) + cgap court_2
-allocation-identity leg (G04 3/3). Default-posture court standing rests on
-the ladder receipt row (045124Z).
+## Documents to read first
 
-### R3 — Borrowed-Pointer Lifetimes
+- `docs/README.md` — doc index with a status banner per file (CURRENT / SUPERSEDED / ...).
+- `docs/jira/v26.10.31/14-definition-of-done.md` — operator spec of record (`AGENTS.md`).
+- `docs/ABI-FREEZE.md` — frozen C ABI; v2 table is PENDING-OPERATOR (D18).
+- `docs/OPERATOR-DECISIONS.md` — decision register D1-D21.
+- `tickets/GL-STARDF-001.md` (ontology admission ticket) and
+  `tickets/GL-STARDF-002-freeze-expansion.md` (DRAFT, pending operator ratification).
+- `authority/stardf/stardf_contract.ttl` — authority contract snapshot.
+- `docs/jira/v26.11.16/migration-plan.md`, `docs/jira/v26.11.17/code-alignment.md` —
+  census docs from the move and flattening.
+- `corpora/n3/` — N3 conformance corpus, 31 files
+  (`git ls-tree -r --name-only HEAD | grep -c '^corpora/n3/'`).
 
-Exported rowcursor views borrow arena memory; a view held past arena reset is
-a dangling pointer. Poison/guard court required. G04 disk re-anchor: no
-use-after-advance court exists on disk (`grep` 0 matches) — R3 UNKNOWN stands.
+## Repository status
 
-### R4 — Quad 64-Byte Alignment
+All values below were read from `HEAD` of `/Users/sac/stardf` on 2026-12-08 with a clean
+working tree (`git status --porcelain | wc -l` -> 0). Commands are run from the repo root.
 
-`Quad64` is `repr(C, align(64))`; compile-time asserts exist and stay pinned
-(`crates/stardf-arrow-core/src/layout.rs:58-59` + runtime test `:205`).
-Any new export path must re-assert, not assume.
+| Field | Value | How it was derived |
+|---|---|---|
+| As-of commit | `d1c9a0e3ac` | `git rev-parse HEAD` (first 10 chars) |
+| Branch | `main` | `git branch --show-current` |
+| Remote | `https://github.com/seanchatmangpt/stardf.git` | `docs/jira/v26.11.16/migration-plan.md` |
+| Primary language | Rust (`.rs`), 2,098,790 lines; other code corpora: `.ttl` 49,274, `.mjs` 22,352 (`.json` 151,367 and `.md` 37,024 lines are larger by raw line count) | `git ls-tree -r --name-only HEAD \| grep '\.rs$' \| while read f; do git show "HEAD:$f"; done \| wc -l` (same per extension) |
+| Active source lines | 2,098,790 `.rs` lines across 2,725 files, read from HEAD blobs | `git ls-tree -r --name-only HEAD \| grep '\.rs$' \| while read f; do git show "HEAD:$f"; done \| wc -l` |
+| Tracked files | 12,353 | `git ls-tree -r --name-only HEAD \| wc -l` |
+| Last commit | 2026-12-05T23:14:25-08:00, "chore: preserve in-flight work (sweep 2026-12-05)" | `git log -1 --format='%cI %s'` |
+| Status | active | rule: a commit in the last 30 days |
 
-## See Also
-
-- [`../docs/jira/v26.10.31/01-master-plan.md`](../docs/jira/v26.10.31/01-master-plan.md)
-  — waves W1-W5, final truth pass banner
-- [`../docs/jira/v26.10.31/04-falsifiers.md`](../docs/jira/v26.10.31/04-falsifiers.md)
-  — falsifier ledger (finalized ALIVE-scope by G04)
-- [`14-definition-of-done.md`](../docs/jira/v26.10.31/14-definition-of-done.md)
-  — spec of record (amended; D16 Phase 3 four-target scope)
-- [`docs/V26-11-1-GAPS.md`](docs/V26-11-1-GAPS.md) — final consolidator
-  register (G20)
-- [`docs/V26-11-1-VERDICT.md`](docs/V26-11-1-VERDICT.md) — campaign verdict
-- [`docs/OPERATOR-DECISIONS.md`](docs/OPERATOR-DECISIONS.md) — D1-D21 + D13
-  resolution + D19-D21
-- [`docs/RECEIPTS.md`](docs/RECEIPTS.md) — receipt ledger (all lanes)
-- [`docs/DIVERGENCES.md`](docs/DIVERGENCES.md) — KD-01..15 status
-- [`evidence/README.md`](evidence/README.md) — receipt conventions
+Evidence for the status word: HEAD `d1c9a0e3ac` is dated 2026-12-05, three days before this
+README was drafted (2026-12-08). The repository has 4 commits in total, all since the
+2026-11-01 baseline (`git log --format=%h | wc -l`; `git log --format=%cI | tail -1` ->
+2026-11-01T20:13:20-08:00), and the latest commit touches `Cargo.toml`, `Cargo.lock`,
+`crates/process/` and `docs/jira/v26.11.17/code-alignment.md` (`git show --stat HEAD`);
+the one before it is the 2026-11-16 flattening snapshot `e58a32b` (12,384 files changed,
+`git show --stat e58a32b`). "Active" describes commit recency only: the receipts in
+`evidence/` predate the current layout, and no gate result on this tree is claimed here.
