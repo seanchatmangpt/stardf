@@ -149,25 +149,36 @@ there, not re-derived here except where a command is quoted.
 
 ## Repository status
 
-All values below were read from `HEAD` of `/Users/sac/stardf` on 2026-12-08 with a clean
-working tree (`git status --porcelain | wc -l` -> 0). Commands are run from the repo root.
+All values below were read from `HEAD` of `/Users/sac/stardf` on 2026-12-19; the working
+tree carries one untracked path (`adapters/`; `git status --porcelain` -> `?? adapters/`),
+which no HEAD-blob count below reads. Commands are run from the repo root.
 
 | Field | Value | How it was derived |
 |---|---|---|
-| As-of commit | `d1c9a0e3ac` | `git rev-parse HEAD` (first 10 chars) |
+| As-of commit | `b04921a8cd` | `git rev-parse HEAD` (first 10 chars) |
 | Branch | `main` | `git branch --show-current` |
 | Remote | `https://github.com/seanchatmangpt/stardf.git` | `docs/jira/v26.11.16/migration-plan.md` |
-| Primary language | Rust (`.rs`), 2,098,790 lines; other code corpora: `.ttl` 49,274, `.mjs` 22,352 (`.json` 151,367 and `.md` 37,024 lines are larger by raw line count) | `git ls-tree -r --name-only HEAD \| grep '\.rs$' \| while read f; do git show "HEAD:$f"; done \| wc -l` (same per extension) |
-| Active source lines | 2,098,790 `.rs` lines across 2,725 files, read from HEAD blobs | `git ls-tree -r --name-only HEAD \| grep '\.rs$' \| while read f; do git show "HEAD:$f"; done \| wc -l` |
+| Primary language | Rust (`.rs`), 2,098,790 lines | `.rs` blob-line count, command below |
+| Other code corpora | `.ttl` 49,274; `.mjs` 22,352; `.json` 151,367; `.md` 37,037 | same command |
+| Active source lines | 2,098,790 `.rs` lines across 2,725 files | `.rs` command below |
 | Tracked files | 12,353 | `git ls-tree -r --name-only HEAD \| wc -l` |
-| Last commit | 2026-12-05T23:14:25-08:00, "chore: preserve in-flight work (sweep 2026-12-05)" | `git log -1 --format='%cI %s'` |
+| Last commit | 2026-12-08T12:34:12-08:00 | `git log -1 --format='%cI %s'` (subject below) |
 | Status | active | rule: a commit in the last 30 days |
 
-Evidence for the status word: HEAD `d1c9a0e3ac` is dated 2026-12-05, three days before this
-README was drafted (2026-12-08). The repository has 4 commits in total, all since the
+Line-count command (run from the repo root; counts are `wc -l` over HEAD blob lines):
+
+```sh
+git ls-tree -r --name-only HEAD | grep '\.rs$' | while read f; do git show "HEAD:$f"; done | wc -l
+# -> 2098790; per extension: .ttl 49274, .mjs 22352, .json 151367, .md 37037
+```
+
+Evidence for the status word: HEAD `b04921a8cd` is dated 2026-12-08, eleven days before this
+restatement (2026-12-19); its subject is "README: restate what the repository is from its own
+HEAD, and add a dated status section". The repository has 5 commits in total, all since the
 2026-11-01 baseline (`git log --format=%h | wc -l`; `git log --format=%cI | tail -1` ->
-2026-11-01T20:13:20-08:00), and the latest commit touches `Cargo.toml`, `Cargo.lock`,
-`crates/process/` and `docs/jira/v26.11.17/code-alignment.md` (`git show --stat HEAD`);
-the one before it is the 2026-11-16 flattening snapshot `e58a32b` (12,384 files changed,
-`git show --stat e58a32b`). "Active" describes commit recency only: the receipts in
-`evidence/` predate the current layout, and no gate result on this tree is claimed here.
+2026-11-01T20:13:20-08:00), and the latest commit touches `README.md` only (173 insertions,
+160 deletions; `git show --stat HEAD`). The one before it is the 2026-12-05 sweep commit
+(`git rev-parse HEAD~1`); before that, the 2026-11-16 flattening snapshot `e58a32b`
+(12,384 files changed, `git show --stat e58a32b`). "Active" describes commit recency
+only: the receipts in `evidence/` predate the current layout, and no gate result on
+this tree is claimed here.
